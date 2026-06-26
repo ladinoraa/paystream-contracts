@@ -494,3 +494,133 @@ pub fn is_delegate(address: &Address, stream: &Stream) -> bool {
         false
     }
 }
+
+// ---------------------------------------------------------------------------
+// State-based permission checks (#495)
+// ---------------------------------------------------------------------------
+
+/// Verify the stream is in an active (non-terminal, non-paused) state for employer operations.
+///
+/// # Panics
+/// - "stream not active" if status is not Active
+pub fn require_stream_active(stream: &Stream) {
+    use crate::types::StreamStatus;
+    assert_eq!(stream.status, StreamStatus::Active, "stream not active");
+}
+
+/// Verify the stream allows withdrawals (Active or paused-but-claimable).
+///
+/// # Panics
+/// - "stream not withdrawable" if status is Cancelled or Exhausted
+pub fn require_withdrawable(stream: &Stream) {
+    use crate::types::StreamStatus;
+    assert!(
+        stream.status == StreamStatus::Active || stream.status == StreamStatus::Paused,
+        "stream not withdrawable"
+    );
+}
+
+/// Verify the caller owns the stream (employer check) AND that the stream
+/// id embedded in the loaded stream matches the requested stream_id.
+/// Prevents a scenario where a storage collision returns the wrong stream.
+///
+/// # Panics
+/// - "stream id mismatch" if the loaded stream.id != stream_id
+/// - "not the employer" if caller is not the employer
+pub fn require_employer_owns_stream(caller: &Address, stream: &Stream, stream_id: u64) {
+    assert_eq!(stream.id, stream_id, "stream id mismatch");
+    require_employer(caller, stream);
+}
+
+/// Verify the caller is the employee of a specific stream by id, guarding against
+/// cross-stream access.
+///
+/// # Panics
+/// - "stream id mismatch" if the loaded stream.id != stream_id
+/// - "not the employee" if caller is not the employee
+pub fn require_employee_owns_stream(caller: &Address, stream: &Stream, stream_id: u64) {
+    assert_eq!(stream.id, stream_id, "stream id mismatch");
+    require_employee(caller, stream);
+}
+
+#[cfg(test)]
+mod access_control_495_tests {
+    use super::*;
+    use soroban_sdk::{testutils::Address as _, Env};
+    use crate::types::{Stream, StreamStatus};
+
+    fn mk_stream(env: &Env, id: u64, status: StreamStatus) -> Stream {
+        Stream {
+            id,
+            employer: Address::generate(env),
+            employee: Address::generate(env),
+            token: Address::generate(env),
+            deposit: 1000,
+            withdrawn: 0,
+            rate_per_second: 10,
+            start_time: 0,
+            stop_time: 0,
+            last_withdraw_time: 0,
+            cooldown_period: 0,
+            status,
+            locked: false,
+            cliff_time: 0,
+            paused_at: 0,
+            delegate: None,
+        }
+    }
+
+    #[test]
+    fn stream_active_passes() {
+        let env = Env::default();
+        let s = mk_stream(&env, 1, StreamStatus::Active);
+        require_stream_active(&s);
+    }
+
+    #[test]
+    #[should_panic(expected = "stream not active")]
+    fn stream_active_rejects_paused() {
+        let env = Env::default();
+        let s = mk_stream(&env, 1, StreamStatus::Paused);
+        require_stream_active(&s);
+    }
+
+    #[test]
+    fn employer_owns_stream_passes() {
+        let env = Env::default();
+        let s = mk_stream(&env, 5, StreamStatus::Active);
+        require_employer_owns_stream(&s.employer.clone(), &s, 5);
+    }
+
+    #[test]
+    #[should_panic(expected = "stream id mismatch")]
+    fn cross_stream_access_rejected() {
+        let env = Env::default();
+        let s = mk_stream(&env, 1, StreamStatus::Active);
+        require_employer_owns_stream(&s.employer.clone(), &s, 2);
+    }
+
+    #[test]
+    fn employee_owns_stream_passes() {
+        let env = Env::default();
+        let s = mk_stream(&env, 3, StreamStatus::Active);
+        require_employee_owns_stream(&s.employee.clone(), &s, 3);
+    }
+
+    #[test]
+    #[should_panic(expected = "not the employee")]
+    fn employee_cross_stream_wrong_caller() {
+        let env = Env::default();
+        let s = mk_stream(&env, 3, StreamStatus::Active);
+        let other = Address::generate(&env);
+        require_employee_owns_stream(&other, &s, 3);
+    }
+
+    #[test]
+    #[should_panic(expected = "stream id mismatch")]
+    fn employee_cross_stream_wrong_id() {
+        let env = Env::default();
+        let s = mk_stream(&env, 3, StreamStatus::Active);
+        require_employee_owns_stream(&s.employee.clone(), &s, 99);
+    }
+}
