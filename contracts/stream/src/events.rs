@@ -99,3 +99,11 @@ pub fn upgrade_executed(env: &Env, new_wasm_hash: &BytesN<32>) {
         new_wasm_hash.clone(),
     );
 }
+
+/// Emitted when an authorization check fails — provides an audit trail.
+pub fn auth_failure(env: &Env, caller: &Address, stream_id: Option<u64>) {
+    env.events().publish(
+        (symbol_short!("auth_fail"),),
+        (caller.clone(), stream_id),
+    );
+}

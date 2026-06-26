@@ -25,6 +25,7 @@ use access_control::{
     require_admin, require_employee, require_employee_by_id, require_employer,
     require_employer_by_id, require_pending_admin, require_pending_employer,
     is_delegate, is_employer,
+    require_stream_active, require_employer_owns_stream, require_employee_owns_stream,
 };
 use storage::{
     add_pause_event, apply_proposal, claimable_amount, clear_pending_admin, clear_pending_employer,
@@ -328,6 +329,7 @@ impl StreamContract {
         employee.require_auth();
         assert!(!get_paused_cfg(&env), "contract is paused");
         let mut stream = require_employee_by_id(&env, &employee, stream_id);
+        require_employee_owns_stream(&employee, &stream, stream_id);
         assert!(
             stream.status == StreamStatus::Active || stream.status == StreamStatus::Exhausted,
             "stream not active"
@@ -382,7 +384,7 @@ impl StreamContract {
     pub fn pause_stream(env: Env, caller: Address, stream_id: u64) {
         caller.require_auth();
         let mut stream = load_stream(&env, stream_id).expect("stream not found");
-        assert!(is_employer(&caller, &stream) || is_delegate(&caller, &stream), "not authorized");
+        if !is_delegate(&caller, &stream) { require_employer_owns_stream(&caller, &stream, stream_id); }
         assert!(stream.status != StreamStatus::Paused, "{}", ERR_ALREADY_PAUSED);
         assert_eq!(stream.status, StreamStatus::Active, "stream not active");
         let now = env.ledger().timestamp();
@@ -396,7 +398,7 @@ impl StreamContract {
     pub fn resume_stream(env: Env, caller: Address, stream_id: u64) {
         caller.require_auth();
         let mut stream = load_stream(&env, stream_id).expect("stream not found");
-        assert!(is_employer(&caller, &stream) || is_delegate(&caller, &stream), "not authorized");
+        if !is_delegate(&caller, &stream) { require_employer_owns_stream(&caller, &stream, stream_id); }
         assert!(stream.status != StreamStatus::Active, "{}", ERR_NOT_PAUSED);
         assert_eq!(stream.status, StreamStatus::Paused, "stream not paused");
         let now = env.ledger().timestamp();
