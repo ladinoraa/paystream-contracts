@@ -99,3 +99,10 @@ pub fn upgrade_executed(env: &Env, new_wasm_hash: &BytesN<32>) {
         new_wasm_hash.clone(),
     );
 }
+
+pub fn upgrade_cancelled(env: &Env, new_wasm_hash: &BytesN<32>) {
+    env.events().publish(
+        (symbol_short!("upg_cncl"),),
+        new_wasm_hash.clone(),
+    );
+}

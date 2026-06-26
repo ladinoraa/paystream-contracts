@@ -6,6 +6,7 @@ mod access_control;
 mod events;
 pub mod storage;
 pub mod types;
+mod upgrade;
 mod validate;
 
 #[cfg(test)]
@@ -50,6 +51,7 @@ use types::{
     AdminOp, MultisigConfig, PendingAdminOp,
     ERR_MULTISIG_NOT_CONFIGURED, ERR_NOT_MULTISIG_ADMIN, ERR_ALREADY_APPROVED,
     ERR_OP_EXPIRED, ERR_OP_ALREADY_EXECUTED, ERR_THRESHOLD_NOT_MET, ERR_OP_NOT_FOUND,
+    ScheduledUpgrade,
 };
 use validate::{validate_create_stream, validate_max_streams, validate_top_up, MAX_RATE_PER_SECOND};
 
@@ -563,6 +565,32 @@ impl StreamContract {
         require_admin(&env, &admin);
         consume_admin_nonce(&env, nonce);
         env.deployer().update_current_contract_wasm(new_wasm_hash);
+    }
+
+    /// Schedule a staged upgrade with timelock (#502).
+    pub fn schedule_upgrade(env: Env, admin: Address, new_wasm_hash: BytesN<32>) {
+        admin.require_auth();
+        require_admin(&env, &admin);
+        upgrade::schedule_upgrade(&env, new_wasm_hash);
+    }
+
+    /// Execute a previously scheduled upgrade after the timelock has elapsed (#502).
+    pub fn execute_upgrade(env: Env, admin: Address) {
+        admin.require_auth();
+        require_admin(&env, &admin);
+        upgrade::execute_upgrade(&env);
+    }
+
+    /// Cancel a pending scheduled upgrade (#502).
+    pub fn cancel_upgrade(env: Env, admin: Address) {
+        admin.require_auth();
+        require_admin(&env, &admin);
+        upgrade::cancel_upgrade(&env);
+    }
+
+    /// Read the current scheduled upgrade state (#502).
+    pub fn get_scheduled_upgrade(env: Env) -> Option<ScheduledUpgrade> {
+        upgrade::get_scheduled_upgrade(&env)
     }
 
     pub fn migrate(env: Env, admin: Address) {
