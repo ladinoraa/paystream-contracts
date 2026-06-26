@@ -162,6 +162,8 @@ pub enum DataKey {
     MultisigConfig,
     PendingAdminOp(u64),
     PendingAdminOpCount,
+    // Upgrade mechanism (#502)
+    ScheduledUpgrade,
 }
 
 pub const ERR_ZERO_RATE: &str = "E001: rate_per_second must be greater than zero";
@@ -231,3 +233,24 @@ pub const ERR_OP_EXPIRED: &str = "E024: pending operation has expired";
 pub const ERR_OP_ALREADY_EXECUTED: &str = "E025: pending operation already executed";
 pub const ERR_THRESHOLD_NOT_MET: &str = "E026: approval threshold not yet met";
 pub const ERR_OP_NOT_FOUND: &str = "E027: pending operation not found";
+
+// ---------------------------------------------------------------------------
+// Contract upgrade mechanism (#502)
+// ---------------------------------------------------------------------------
+
+/// A scheduled contract upgrade pending timelock expiry.
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct ScheduledUpgrade {
+    pub new_wasm_hash: soroban_sdk::BytesN<32>,
+    /// Ledger timestamp before which execution is blocked.
+    pub executable_after: u64,
+    pub proposed_by: Address,
+    pub executed: bool,
+    pub cancelled: bool,
+}
+
+pub const ERR_UPGRADE_TIMELOCK_NOT_MET: &str = "E030: upgrade timelock has not elapsed";
+pub const ERR_UPGRADE_NOT_SCHEDULED: &str = "E031: no upgrade is scheduled";
+pub const ERR_UPGRADE_ALREADY_EXECUTED: &str = "E032: upgrade already executed";
+pub const ERR_UPGRADE_CANCELLED: &str = "E033: upgrade was cancelled";
